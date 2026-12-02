@@ -15,6 +15,7 @@ This changelog summarizes major changes between Truffle versions relevant to lan
 * GR-81970: Bytecode DSL: Introduced `BytecodeVersion.V2`. `BytecodeNode.getLocalValue` now returns `BytecodeNode.INVALID` for illegal slots, and `setLocalValue` marks a slot illegal when passed that marker. Java null remains a valid null value. This preserves illegal slots during get/set round trips and `copyLocalValues`.
 * GR-81389: Bytecode DSL: Avoid polluting cached local type profiles with configured default values during uncached-to-cached transitions, continuation resumption, and local copying. Setting a configured default value through `BytecodeNode.setLocalValue` or `setLocalValues` preserves the type profile.
 * GR-81868: Added the Native Image option `-H:TruffleCheckUnsupportedRuntimeCompilationMethods` to fail image building when analysis finds methods reachable from runtime-compiled code that do not support runtime compilation. The check is enabled by default and can be disabled with `-H:-TruffleCheckUnsupportedRuntimeCompilationMethods`.
+* Fixed `MutableTruffleString.WriteByteNode` to invalidate the cached hash code when writing an ASCII byte into a 7-bit string, and to invalidate the code range when writing an ASCII byte value into a 7-bit UTF-16 or UTF-32 string.
 
 ## Version 25.6
 
