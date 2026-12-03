@@ -85,7 +85,7 @@ public final class Encodings {
         if (encoding == UTF_32) {
             return J_CODINGS_MAP.get(ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? "UTF_32LE" : "UTF_32BE");
         }
-        return J_CODINGS_MAP.get(encoding.name());
+        return J_CODINGS_MAP.get(encoding.name().replace("_UNALIGNED", ""));
     }
 
     private static EconomicMap<String, Encoding> createJCodingsMap() {
@@ -454,6 +454,10 @@ public final class Encodings {
                     dataISO2022JP2(),
                     dataISO2022JPKDDI(),
                     dataUTF7(),
+                    dataUTF16LEUNALIGNED(),
+                    dataUTF16BEUNALIGNED(),
+                    dataUTF32LEUNALIGNED(),
+                    dataUTF32BEUNALIGNED(),
     };
 
     static TestData dataUTF32LE() {
@@ -2830,5 +2834,33 @@ public final class Encodings {
     static TestData dataUTF7() {
         assert TruffleString.Encoding.UTF_7.ordinal() == 100;
         return new TestData(new int[]{0x00, 0xff}, new int[]{0x0, 0x1}, null, null, null, new byte[]{(byte) 0x00, (byte) 0xff}, null, null);
+    }
+
+    static TestData dataUTF16LEUNALIGNED() {
+        assert TruffleString.Encoding.UTF_16LE_UNALIGNED.ordinal() == 101;
+        return unaligned(dataUTF16LE());
+    }
+
+    static TestData dataUTF16BEUNALIGNED() {
+        assert TruffleString.Encoding.UTF_16BE_UNALIGNED.ordinal() == 102;
+        return unaligned(dataUTF16BE());
+    }
+
+    static TestData dataUTF32LEUNALIGNED() {
+        assert TruffleString.Encoding.UTF_32LE_UNALIGNED.ordinal() == 103;
+        return unaligned(dataUTF32LE());
+    }
+
+    static TestData dataUTF32BEUNALIGNED() {
+        assert TruffleString.Encoding.UTF_32BE_UNALIGNED.ordinal() == 104;
+        return unaligned(dataUTF32BE());
+    }
+
+    /**
+     * The unaligned UTF-16 and UTF-32 variants use the same byte representation as their aligned
+     * counterparts, but are neither compacted nor compatible with any other encoding.
+     */
+    private static TestData unaligned(TestData aligned) {
+        return new TestData(aligned.codepoints, aligned.byteIndices, null, null, null, aligned.encodedValid, null, null);
     }
 }

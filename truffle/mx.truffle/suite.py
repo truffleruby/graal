@@ -1794,6 +1794,29 @@ suite = {
           "org/jcodings/transcode/Transcoder.java" : {
             "(public static Transcoder load\\([^()]*\\) \\{\\s*)[^{}]*(?:\\{[^{}]*\\}[^{}]*)*(\\s*\\})" : "\\1throw new InternalException(ErrorMessages.ERR_TRANSCODER_CLASS_DEF_NOT_FOUND, name);\\2"
           },
+          # The UTF-16 and UTF-32 encodings read past the end of the given byte range when it ends with an incomplete
+          # character, which the unaligned TruffleString encodings (e.g. UTF_16LE_UNALIGNED) allow.
+          "org/jcodings/specific/UTF16LEEncoding.java" : {
+            "(public int mbcToCode\\(byte\\[\\]bytes, int p, int end\\) \\{)" : "\\1\n        if (end - p < 2 || end - p < 4 && isSurrogateFirst(bytes[p + 1] & 0xff)) {\n            // do not read past the end, treat missing bytes as 0 like the NUL terminator in C\n            bytes = java.util.Arrays.copyOf(java.util.Arrays.copyOfRange(bytes, p, Math.max(p, end)), 4);\n            p = 0;\n        }",
+            "if \\(isAscii\\(bytes\\[p\\] & 0xff\\) && bytes\\[p \\+ 1\\] == 0\\)" : "if (p + 1 < end && isAscii(bytes[p] & 0xff) && bytes[p + 1] == 0)",
+            "if \\(isSurrogateSecond\\(bytes\\[s \\+ 1\\] & 0xff\\) && s > p \\+ 1\\)" : "if (s + 1 < end && isSurrogateSecond(bytes[s + 1] & 0xff) && s > p + 1)",
+          },
+          "org/jcodings/specific/UTF16BEEncoding.java" : {
+            "(public int mbcToCode\\(byte\\[\\]bytes, int p, int end\\) \\{)" : "\\1\n        if (end - p < 2 || end - p < 4 && isSurrogateFirst(bytes[p] & 0xff)) {\n            // do not read past the end, treat missing bytes as 0 like the NUL terminator in C\n            bytes = java.util.Arrays.copyOf(java.util.Arrays.copyOfRange(bytes, p, Math.max(p, end)), 4);\n            p = 0;\n        }",
+            "if \\(isAscii\\(bytes\\[p\\+1\\] & 0xff\\) && bytes\\[p\\] == 0\\)" : "if (p + 1 < end && isAscii(bytes[p+1] & 0xff) && bytes[p] == 0)",
+            "if \\(isSurrogateSecond\\(bytes\\[s\\] & 0xff\\) && s > p \\+ 1\\)" : "if (s < end && isSurrogateSecond(bytes[s] & 0xff) && s > p + 1)",
+          },
+          "org/jcodings/specific/UTF32LEEncoding.java" : {
+            "(public int mbcToCode\\(byte\\[\\]bytes, int p, int end\\) \\{)" : "\\1\n        if (end - p < 4) {\n            // do not read past the end, treat missing bytes as 0 like the NUL terminator in C\n            bytes = java.util.Arrays.copyOf(java.util.Arrays.copyOfRange(bytes, p, Math.max(p, end)), 4);\n            p = 0;\n        }",
+            "if \\(isAscii\\(bytes\\[p\\] & 0xff\\) && bytes\\[p \\+ 1\\] == 0" : "if (p + 3 < end && isAscii(bytes[p] & 0xff) && bytes[p + 1] == 0",
+          },
+          "org/jcodings/specific/UTF32BEEncoding.java" : {
+            "(public int mbcToCode\\(byte\\[\\]bytes, int p, int end\\) \\{)" : "\\1\n        if (end - p < 4) {\n            // do not read past the end, treat missing bytes as 0 like the NUL terminator in C\n            bytes = java.util.Arrays.copyOf(java.util.Arrays.copyOfRange(bytes, p, Math.max(p, end)), 4);\n            p = 0;\n        }",
+            "if \\(isAscii\\(bytes\\[p \\+ 3\\] & 0xff\\) && bytes\\[p \\+ 2\\] == 0" : "if (p + 3 < end && isAscii(bytes[p + 3] & 0xff) && bytes[p + 2] == 0",
+          },
+          "org/jcodings/unicode/FixedWidthUnicodeEncoding.java" : {
+            "CONSTRUCT_MBCLEN_NEEDMORE\\(4-e-p\\)" : "CONSTRUCT_MBCLEN_NEEDMORE(4-(e-p))",
+          },
         },
       },
       "description" : "JCodings library shadowed for Truffle.",

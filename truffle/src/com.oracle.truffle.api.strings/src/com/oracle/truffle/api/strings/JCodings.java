@@ -149,7 +149,10 @@ sealed interface JCodings permits JCodingsImpl {
                 // Java 17 compatible version of (Java 19) newHashMap(encodingValues.length)
                 Map<String, TruffleString.Encoding> jcodingsNameMap = new HashMap<>(encodingValues.length + encodingValues.length / 3);
                 for (var encoding : encodingValues) {
-                    jcodingsNameMap.put(encoding.jCodingName, encoding);
+                    if (!encoding.isUnalignedUTF()) {
+                        // unaligned UTF encodings share their JCodings name with the aligned ones
+                        jcodingsNameMap.put(encoding.jCodingName, encoding);
+                    }
                 }
                 JCODINGS_NAME_MAP = Map.copyOf(jcodingsNameMap);
             }

@@ -42,12 +42,12 @@ package com.oracle.truffle.api.strings;
 
 import static com.oracle.truffle.api.strings.AbstractTruffleString.checkArrayRange;
 import static com.oracle.truffle.api.strings.TStringGuards.isReturnNegative;
-import static com.oracle.truffle.api.strings.TStringGuards.isUTF16;
 import static com.oracle.truffle.api.strings.TStringGuards.isUTF16Or32;
 import static com.oracle.truffle.api.strings.TStringGuards.isUTF32;
-import static com.oracle.truffle.api.strings.TStringGuards.isUTF8;
 import static com.oracle.truffle.api.strings.TStringGuards.isUnsupportedEncoding;
 import static com.oracle.truffle.api.strings.TStringUnsafe.byteArrayBaseOffset;
+
+import java.util.Arrays;
 
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
@@ -159,7 +159,8 @@ final class JCodingsImpl implements JCodings {
         var jCoding = get(encoding);
         int minLength = jCoding.minLength();
         if (jCoding.isFixedWidth()) {
-            return index * minLength;
+            // the last codepoint may be incomplete if the byte length is not a multiple of minLength
+            return (int) Math.min((long) index * minLength, a.length() - extraOffsetRaw);
         }
         int offset = a.byteArrayOffset() + extraOffsetRaw;
         int end = a.byteArrayOffset() + a.length();
@@ -252,39 +253,61 @@ final class JCodingsImpl implements JCodings {
     }
 
     private static final byte[] CONVERSION_REPLACEMENT = {'?'};
-    private static final byte[] CONVERSION_REPLACEMENT_UTF_16 = TStringGuards.littleEndian() ? new byte[]{(byte) 0xFD, (byte) 0xFF} : new byte[]{(byte) 0xFF, (byte) 0xFD};
-    private static final byte[] CONVERSION_REPLACEMENT_UTF_32 = TStringGuards.littleEndian() ? new byte[]{(byte) 0xFD, (byte) 0xFF, 0, 0} : new byte[]{0, 0, (byte) 0xFF, (byte) 0xFD};
+    private static final byte[] CONVERSION_REPLACEMENT_UTF_16LE = {(byte) 0xFD, (byte) 0xFF};
+    private static final byte[] CONVERSION_REPLACEMENT_UTF_16BE = {(byte) 0xFF, (byte) 0xFD};
+    private static final byte[] CONVERSION_REPLACEMENT_UTF_32LE = {(byte) 0xFD, (byte) 0xFF, 0, 0};
+    private static final byte[] CONVERSION_REPLACEMENT_UTF_32BE = {0, 0, (byte) 0xFF, (byte) 0xFD};
 
     private static byte[] getConversionReplacement(TruffleString.Encoding targetEncoding) {
-        if (isUTF8(targetEncoding)) {
-            return Encodings.CONVERSION_REPLACEMENT_UTF_8;
-        } else if (isUTF16(targetEncoding)) {
-            return CONVERSION_REPLACEMENT_UTF_16;
-        } else if (isUTF32(targetEncoding)) {
-            return CONVERSION_REPLACEMENT_UTF_32;
+        switch (targetEncoding) {
+            case UTF_8:
+                return Encodings.CONVERSION_REPLACEMENT_UTF_8;
+            case UTF_16LE:
+            case UTF_16LE_UNALIGNED:
+                return CONVERSION_REPLACEMENT_UTF_16LE;
+            case UTF_16BE:
+            case UTF_16BE_UNALIGNED:
+                return CONVERSION_REPLACEMENT_UTF_16BE;
+            case UTF_32LE:
+            case UTF_32LE_UNALIGNED:
+                return CONVERSION_REPLACEMENT_UTF_32LE;
+            case UTF_32BE:
+            case UTF_32BE_UNALIGNED:
+                return CONVERSION_REPLACEMENT_UTF_32BE;
+            default:
+                return CONVERSION_REPLACEMENT;
+        }
+    }
+
+    /**
+     * Returns the encoding the raw bytes of the given string are actually encoded in, taking string
+     * compaction into account.
+     */
+    private static TruffleString.Encoding getBytesTEncoding(AbstractTruffleString a) {
+        final int strideA = a.stride();
+        final int encodingA = a.encoding();
+        if (isUTF16Or32(encodingA) && strideA == 0) {
+            return TruffleString.Encoding.ISO_8859_1;
+        } else if (isUTF32(encodingA) && strideA == 1) {
+            return TruffleString.Encoding.UTF_16;
         } else {
-            return CONVERSION_REPLACEMENT;
+            return TruffleString.Encoding.get(encodingA);
         }
     }
 
     private static Encoding getBytesEncoding(AbstractTruffleString a) {
-        final int strideA = a.stride();
-        final int encodingA = a.encoding();
-        JCodingsImpl impl = (JCodingsImpl) JCodings.getInstance();
-        if (isUTF16Or32(encodingA) && strideA == 0) {
-            return impl.get(TruffleString.Encoding.ISO_8859_1);
-        } else if (isUTF32(encodingA) && strideA == 1) {
-            return impl.get(TruffleString.Encoding.UTF_16);
-        } else {
-            return impl.get(TruffleString.Encoding.get(encodingA));
-        }
+        return ((JCodingsImpl) JCodings.getInstance()).get(getBytesTEncoding(a));
     }
 
     @Override
     @TruffleBoundary
     public TruffleString transcode(Node location, AbstractTruffleString a, byte[] arrayA, int codePointLengthA, TruffleString.Encoding targetEncoding,
                     TranscodingErrorHandler errorHandler) {
-        final Encoding jCodingSrc = getBytesEncoding(a);
+        final TruffleString.Encoding bytesEncoding = getBytesTEncoding(a);
+        if (bytesEncoding.jCodingName.equals(targetEncoding.jCodingName)) {
+            return reinterpretSameJCoding(location, a, targetEncoding);
+        }
+        final Encoding jCodingSrc = get(bytesEncoding);
         final Encoding jCodingDst = get(targetEncoding);
         final byte[] replacement = getConversionReplacement(targetEncoding);
         TranscodeResult result = provider.transcode(a, codePointLengthA, a.byteArrayOffset(), a.length() << a.stride(),
@@ -296,6 +319,42 @@ final class JCodingsImpl implements JCodings {
         checkArrayRange(result.buffer(), 0, result.length());
         return TStringInternalNodes.FromBufferWithStringCompaction.fromBufferWithStringCompaction(location,
                         result.buffer(), 0, result.length(), targetEncoding, result.length() != result.buffer().length || targetEncoding.isSupported(),
+                        InlinedConditionProfile.getUncached(),
+                        InlinedConditionProfile.getUncached(),
+                        InlinedConditionProfile.getUncached(),
+                        InlinedConditionProfile.getUncached(),
+                        InlinedConditionProfile.getUncached());
+    }
+
+    /**
+     * Conversion between the aligned and unaligned variant of the same UTF-16 or UTF-32 encoding,
+     * e.g. {@link TruffleString.Encoding#UTF_16LE} and
+     * {@link TruffleString.Encoding#UTF_16LE_UNALIGNED} (or a UTF-32 string compacted to UTF-16).
+     * The raw bytes of the source string are already in the target encoding, so they are copied
+     * as-is. Only when converting to the aligned variant, a trailing incomplete code unit is
+     * replaced with {@code U+FFFD}, since it cannot be represented.
+     */
+    private static TruffleString reinterpretSameJCoding(Node location, AbstractTruffleString a, TruffleString.Encoding targetEncoding) {
+        final byte[] bytes = asBytesMaterializeNative(a);
+        final int offset = a.byteArrayOffset();
+        final int byteLength = a.length() << a.stride();
+        final int codeUnitSize = 1 << targetEncoding.naturalStride;
+        final int alignedLength = byteLength & -codeUnitSize;
+        final byte[] buffer;
+        if (alignedLength == byteLength) {
+            buffer = Arrays.copyOfRange(bytes, offset, offset + byteLength);
+        } else {
+            if (alignedLength > TStringConstants.MAX_ARRAY_SIZE - codeUnitSize) {
+                throw InternalErrors.outOfMemory();
+            }
+            final byte[] replacement = getConversionReplacement(targetEncoding);
+            assert replacement.length == codeUnitSize;
+            buffer = new byte[alignedLength + codeUnitSize];
+            System.arraycopy(bytes, offset, buffer, 0, alignedLength);
+            System.arraycopy(replacement, 0, buffer, alignedLength, codeUnitSize);
+        }
+        return TStringInternalNodes.FromBufferWithStringCompaction.fromBufferWithStringCompaction(location,
+                        buffer, 0, buffer.length, targetEncoding, targetEncoding.isSupported(),
                         InlinedConditionProfile.getUncached(),
                         InlinedConditionProfile.getUncached(),
                         InlinedConditionProfile.getUncached(),

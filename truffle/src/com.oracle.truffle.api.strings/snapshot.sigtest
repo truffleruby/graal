@@ -704,10 +704,14 @@ fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UT
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF8_SoftBank
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_16
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_16BE
+fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_16BE_UNALIGNED
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_16LE
+fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_16LE_UNALIGNED
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_32
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_32BE
+fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_32BE_UNALIGNED
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_32LE
+fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_32LE_UNALIGNED
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_7
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding UTF_8
 fld public final static com.oracle.truffle.api.strings.TruffleString$Encoding Windows_1250

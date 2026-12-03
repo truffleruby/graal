@@ -669,6 +669,10 @@ final class Encodings {
             case UTF_16LE:
             case UTF_32BE:
             case UTF_32LE:
+            case UTF_16BE_UNALIGNED:
+            case UTF_16LE_UNALIGNED:
+            case UTF_32BE_UNALIGNED:
+            case UTF_32LE_UNALIGNED:
                 return Character.MAX_CODE_POINT;
             default:
                 return Integer.MAX_VALUE;

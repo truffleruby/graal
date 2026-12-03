@@ -397,25 +397,25 @@ public final class TruffleString extends AbstractTruffleString {
          *
          * @since 22.1
          */
-        UTF_32LE(littleEndian() ? 0 : 99, "UTF-32LE", 2, true),
+        UTF_32LE(littleEndian() ? 0 : 103, "UTF-32LE", 2, true),
         /**
          * UTF-32BE. Directly supported if the current system is big-endian.
          *
          * @since 22.1
          */
-        UTF_32BE(littleEndian() ? 99 : 0, "UTF-32BE", 2, true),
+        UTF_32BE(littleEndian() ? 103 : 0, "UTF-32BE", 2, true),
         /**
          * UTF-16LE. Directly supported if the current system is little-endian.
          *
          * @since 22.1
          */
-        UTF_16LE(littleEndian() ? 1 : 100, "UTF-16LE", 1, false),
+        UTF_16LE(littleEndian() ? 1 : 104, "UTF-16LE", 1, false),
         /**
          * UTF-16BE. Directly supported if the current system is big-endian.
          *
          * @since 22.1
          */
-        UTF_16BE(littleEndian() ? 100 : 1, "UTF-16BE", 1, false),
+        UTF_16BE(littleEndian() ? 104 : 1, "UTF-16BE", 1, false),
         /**
          * ISO-8859-1, also known as LATIN-1, which is equivalent to US-ASCII + the LATIN-1
          * Supplement Unicode block.
@@ -1007,7 +1007,43 @@ public final class TruffleString extends AbstractTruffleString {
          *
          * @since 22.1
          */
-        UTF_7(98, "UTF-7", true);
+        UTF_7(98, "UTF-7", true),
+
+        /* byte-based variants of UTF-16 and UTF-32, supported by falling back to JCodings */
+
+        /**
+         * UTF-16LE without any alignment restrictions. In contrast to {@link #UTF_16LE}, strings in
+         * this encoding are plain byte sequences: their byte length does not have to be a multiple
+         * of 2, and all byte-index based operations accept indices that are not a multiple of 2.
+         * This encoding is implemented via {@code JCodings} and is never compacted, so it is
+         * considerably slower than {@link #UTF_16LE}. It is not compatible with any other
+         * encoding; use {@link SwitchEncodingNode} or {@link ForceEncodingNode} to convert from
+         * and to {@link #UTF_16LE}.
+         *
+         * @since 25.6
+         */
+        UTF_16LE_UNALIGNED(99, "UTF-16LE", false),
+        /**
+         * UTF-16BE without any alignment restrictions. See {@link #UTF_16LE_UNALIGNED}.
+         *
+         * @since 25.6
+         */
+        UTF_16BE_UNALIGNED(100, "UTF-16BE", false),
+        /**
+         * UTF-32LE without any alignment restrictions. In contrast to {@link #UTF_32LE}, strings in
+         * this encoding are plain byte sequences: their byte length does not have to be a multiple
+         * of 4, and all byte-index based operations accept indices that are not a multiple of 4.
+         * See {@link #UTF_16LE_UNALIGNED}.
+         *
+         * @since 25.6
+         */
+        UTF_32LE_UNALIGNED(101, "UTF-32LE", false),
+        /**
+         * UTF-32BE without any alignment restrictions. See {@link #UTF_32LE_UNALIGNED}.
+         *
+         * @since 25.6
+         */
+        UTF_32BE_UNALIGNED(102, "UTF-32BE", false);
 
         /**
          * UTF-32 in <i>the current system's endianness</i>, without byte-order mark, with
@@ -1169,15 +1205,27 @@ public final class TruffleString extends AbstractTruffleString {
         }
 
         static boolean isSupported(int encoding) {
-            return encoding < 6 || encoding > 98;
+            return encoding < 6 || encoding > 102;
         }
 
         static boolean isUnsupported(int encoding) {
-            return encoding >= 6 && encoding < 99;
+            return encoding >= 6 && encoding < 103;
         }
 
         boolean isFixedWidth() {
             return fixedWidth;
+        }
+
+        /**
+         * Returns {@code true} for the byte-based variants of UTF-16 and UTF-32, e.g.
+         * {@link #UTF_16LE_UNALIGNED}.
+         */
+        boolean isUnalignedUTF() {
+            return isUnalignedUTF(id);
+        }
+
+        static boolean isUnalignedUTF(int encoding) {
+            return encoding >= 99 && encoding <= 102;
         }
 
         boolean isForeignEndian() {
@@ -6651,6 +6699,7 @@ public final class TruffleString extends AbstractTruffleString {
                         @Cached InlinedBranchProfile outOfMemoryProfile,
                         @Cached InlinedBranchProfile emptyAMutableProfile,
                         @Cached InlinedBranchProfile emptyBMutableProfile,
+                        @Cached InlinedBranchProfile bothEmptyIncompatibleProfile,
                         @Cached InlinedConditionProfile lazyProfile,
                         @Cached InlinedConditionProfile managedProfileA,
                         @Cached InlinedConditionProfile nativeProfileA,
@@ -6671,6 +6720,15 @@ public final class TruffleString extends AbstractTruffleString {
             if (lengthA == 0) {
                 if (AbstractTruffleString.DEBUG_STRICT_ENCODING_CHECKS) {
                     return b.switchEncodingUncached(encoding);
+                }
+                if (lengthB == 0 && !b.isLooselyCompatibleTo(encoding)) {
+                    /*
+                     * Empty strings are accepted regardless of their encoding, but an empty
+                     * string of an encoding which is not ASCII-compatible must not be returned
+                     * as a string of the expected encoding.
+                     */
+                    bothEmptyIncompatibleProfile.enter(node);
+                    return encoding.getEmpty();
                 }
                 if (b instanceof TruffleString bTS) {
                     return bTS;

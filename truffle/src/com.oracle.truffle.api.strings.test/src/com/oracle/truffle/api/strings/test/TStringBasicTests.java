@@ -76,7 +76,9 @@ public class TStringBasicTests extends TStringTestBase {
     @Test
     public void testEncodingFromJCodingName() throws Exception {
         forAllEncodings(e -> {
-            Assert.assertSame(e, TruffleString.Encoding.fromJCodingName(Encodings.getJCoding(e).toString()));
+            // the unaligned UTF encodings share their JCodings name with the aligned ones
+            TruffleString.Encoding expected = e.name().endsWith("_UNALIGNED") ? TruffleString.Encoding.valueOf(e.name().replace("_UNALIGNED", "")) : e;
+            Assert.assertSame(expected, TruffleString.Encoding.fromJCodingName(Encodings.getJCoding(e).toString()));
         });
     }
 
